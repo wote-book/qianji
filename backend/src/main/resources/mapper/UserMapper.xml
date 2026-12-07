@@ -9,6 +9,8 @@
         <result property="password" column="password"/>
         <result property="nickname" column="nickname"/>
         <result property="role" column="role"/>
+        <result property="identity" column="identity"/>
+        <result property="categoryConfirmed" column="category_confirmed"/>
         <result property="status" column="status"/>
         <result property="securityQuestion" column="security_question"/>
         <result property="securityAnswer" column="security_answer"/>
@@ -18,7 +20,7 @@
     </resultMap>
 
     <sql id="cols">
-        id, username, password, nickname, role, status,
+        id, username, password, nickname, role, identity, category_confirmed, status,
         security_question, security_answer, last_login_time, last_login_ip, create_time
     </sql>
 
@@ -35,12 +37,20 @@
     </select>
 
     <insert id="insert" useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO `user` (username, password, nickname, role, status, security_question, security_answer)
-        VALUES (#{username}, #{password}, #{nickname}, #{role}, #{status}, #{securityQuestion}, #{securityAnswer})
+        INSERT INTO `user` (username, password, nickname, role, identity, status, security_question, security_answer)
+        VALUES (#{username}, #{password}, #{nickname}, #{role}, #{identity}, #{status}, #{securityQuestion}, #{securityAnswer})
     </insert>
 
     <update id="updateProfile">
         UPDATE `user` SET nickname = #{nickname} WHERE id = #{id}
+    </update>
+
+    <update id="updateIdentity">
+        UPDATE `user` SET identity = #{identity} WHERE id = #{id}
+    </update>
+
+    <update id="updateCategoryConfirmed">
+        UPDATE `user` SET category_confirmed = #{confirmed} WHERE id = #{id}
     </update>
 
     <update id="updatePassword">

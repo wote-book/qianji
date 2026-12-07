@@ -84,7 +84,8 @@ public class AdminUserService {
             sb.append(csv(row.getId()))
                     .append(',').append(csv(row.getUsername()))
                     .append(',').append(csv(row.getNickname()))
-                    .append(',').append(csv("ADMIN".equals(row.getRole()) ? "管理员" : "普通用户"))
+                    .append(',').append(csv("ADMIN".equals(row.getRole()) ? "管理员"
+                            : "GUARDIAN".equals(row.getRole()) ? "监护人" : "普通用户"))
                     .append(',').append(csv(row.getStatus() != null && row.getStatus() == 1 ? "启用" : "禁用"))
                     .append(',').append(csv(format(row.getCreateTime())))
                     .append(',').append(csv(format(row.getLastLoginTime())))

@@ -11,6 +11,9 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+import java.util.Map;
+
 @RestController
 @RequestMapping("/api/records")
 @RequiredArgsConstructor
@@ -31,6 +34,11 @@ public class RecordController {
     @PostMapping
     public Result<Record> create(@Valid @RequestBody RecordRequest request) {
         return Result.ok(recordService.create(SessionContext.userId(), request));
+    }
+
+    @PostMapping("/duplicate-check")
+    public Result<List<Map<String, Object>>> duplicateCheck(@RequestBody List<RecordRequest> items) {
+        return Result.ok(recordService.checkDuplicates(SessionContext.userId(), items));
     }
 
     @PutMapping("/{id}")

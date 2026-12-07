@@ -56,4 +56,8 @@ public final class SessionContext {
     public static boolean isAdmin() {
         return "ADMIN".equals(role());
     }
+
+    public static boolean isGuardian() {
+        return "GUARDIAN".equals(role());
+    }
 }

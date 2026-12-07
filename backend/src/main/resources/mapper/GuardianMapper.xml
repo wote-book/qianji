@@ -1,0 +1,174 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.finance.guardian.mapper.GuardianMapper">
+
+    <resultMap id="BindingMap" type="com.example.finance.guardian.entity.GuardianBinding">
+        <id property="id" column="id"/>
+        <result property="guardianUserId" column="guardian_user_id"/>
+        <result property="wardUserId" column="ward_user_id"/>
+        <result property="status" column="status"/>
+        <result property="scopeJson" column="scope_json"/>
+        <result property="requestedAt" column="requested_at"/>
+        <result property="activatedAt" column="activated_at"/>
+        <result property="unboundAt" column="unbound_at"/>
+        <result property="unbindReason" column="unbind_reason"/>
+        <result property="unboundByRole" column="unbound_by_role"/>
+        <result property="unboundById" column="unbound_by_id"/>
+    </resultMap>
+
+    <insert id="insertInvite" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO guardian_invite (ward_user_id, code, expires_at)
+        VALUES (#{wardUserId}, #{code}, #{expiresAt})
+    </insert>
+
+    <select id="selectValidInvite" resultType="com.example.finance.guardian.entity.GuardianInvite">
+        SELECT id, ward_user_id AS wardUserId, code, expires_at AS expiresAt, used_at AS usedAt, create_time AS createTime
+        FROM guardian_invite
+        WHERE ward_user_id = #{wardUserId} AND used_at IS NULL AND expires_at > NOW()
+        ORDER BY id DESC LIMIT 1
+    </select>
+
+    <select id="selectByCode" resultType="com.example.finance.guardian.entity.GuardianInvite">
+        SELECT id, ward_user_id AS wardUserId, code, expires_at AS expiresAt, used_at AS usedAt, create_time AS createTime
+        FROM guardian_invite
+        WHERE code = #{code}
+        ORDER BY id DESC LIMIT 1
+    </select>
+
+    <update id="markInviteUsed">
+        UPDATE guardian_invite SET used_at = #{usedAt} WHERE id = #{id} AND used_at IS NULL
+    </update>
+
+    <select id="selectById" resultMap="BindingMap">
+        SELECT * FROM guardian_binding WHERE id = #{id}
+    </select>
+
+    <select id="selectPair" resultMap="BindingMap">
+        SELECT * FROM guardian_binding
+        WHERE guardian_user_id = #{guardianUserId} AND ward_user_id = #{wardUserId}
+          AND status IN ('PENDING', 'ACTIVE')
+        ORDER BY id DESC LIMIT 1
+    </select>
+
+    <insert id="insertBinding" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO guardian_binding (guardian_user_id, ward_user_id, status, scope_json)
+        VALUES (#{guardianUserId}, #{wardUserId}, #{status}, #{scopeJson})
+    </insert>
+
+    <update id="activate">
+        UPDATE guardian_binding SET status = 'ACTIVE', activated_at = #{activatedAt}
+        WHERE id = #{id} AND status = 'PENDING'
+    </update>
+
+    <update id="updateStatus">
+        UPDATE guardian_binding SET status = #{status} WHERE id = #{id}
+    </update>
+
+    <update id="updateScope">
+        UPDATE guardian_binding SET scope_json = #{scopeJson} WHERE id = #{id}
+    </update>
+
+    <update id="unbind">
+        UPDATE guardian_binding
+        SET status = 'UNBOUND', unbound_at = #{unboundAt}, unbind_reason = #{reason},
+            unbound_by_role = #{byRole}, unbound_by_id = #{byId}
+        WHERE id = #{id}
+    </update>
+
+    <select id="countActiveByGuardian" resultType="int">
+        SELECT COUNT(*) FROM guardian_binding WHERE guardian_user_id = #{guardianUserId} AND status = 'ACTIVE'
+    </select>
+
+    <select id="countActiveByWard" resultType="int">
+        SELECT COUNT(*) FROM guardian_binding WHERE ward_user_id = #{wardUserId} AND status = 'ACTIVE'
+    </select>
+
+    <select id="selectWardBindings" resultType="java.util.LinkedHashMap">
+        SELECT b.id, b.guardian_user_id AS guardianUserId, u.nickname AS guardianNickname,
+               u.username AS guardianUsername, b.status, b.scope_json AS scopeJson,
+               b.requested_at AS requestedAt, b.activated_at AS activatedAt
+        FROM guardian_binding b
+        INNER JOIN `user` u ON u.id = b.guardian_user_id
+        WHERE b.ward_user_id = #{wardUserId} AND b.status IN ('PENDING', 'ACTIVE')
+        ORDER BY FIELD(b.status, 'PENDING', 'ACTIVE'), b.requested_at DESC
+    </select>
+
+    <select id="selectWards" resultType="java.util.LinkedHashMap">
+        SELECT b.id, b.ward_user_id AS wardUserId, u.nickname, u.username, u.identity,
+               b.scope_json AS scopeJson, b.activated_at AS activatedAt
+        FROM guardian_binding b
+        INNER JOIN `user` u ON u.id = b.ward_user_id
+        WHERE b.guardian_user_id = #{guardianUserId} AND b.status IN ('PENDING', 'ACTIVE')
+        ORDER BY FIELD(b.status, 'ACTIVE', 'PENDING'), b.activated_at DESC
+    </select>
+
+    <select id="selectAccessLogs" resultType="java.util.LinkedHashMap">
+        SELECT a.create_time AS viewedAt, a.scene, u.nickname AS guardianNickname
+        FROM guardian_access_log a
+        INNER JOIN `user` u ON u.id = a.guardian_user_id
+        WHERE a.ward_user_id = #{wardUserId}
+        ORDER BY a.create_time DESC
+        LIMIT #{limit}
+    </select>
+
+    <insert id="insertBindingLog">
+        INSERT INTO guardian_binding_log (binding_id, action, operator_id, operator_role, reason)
+        VALUES (#{bindingId}, #{action}, #{operatorId}, #{operatorRole}, #{reason})
+    </insert>
+
+    <insert id="insertAccessLog">
+        INSERT INTO guardian_access_log (binding_id, guardian_user_id, ward_user_id, scene)
+        VALUES (#{bindingId}, #{guardianUserId}, #{wardUserId}, #{scene})
+    </insert>
+
+    <sql id="adminWhere">
+        <where>
+            <if test="status != null and status != ''">AND b.status = #{status}</if>
+            <if test="keyword != null and keyword != ''">
+                AND (gu.username LIKE CONCAT('%', #{keyword}, '%')
+                  OR wu.username LIKE CONCAT('%', #{keyword}, '%')
+                  OR gu.nickname LIKE CONCAT('%', #{keyword}, '%')
+                  OR wu.nickname LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+        </where>
+    </sql>
+
+    <select id="selectAdminPage" resultType="java.util.LinkedHashMap">
+        SELECT b.id, b.status, gu.username AS guardianUsername, gu.nickname AS guardianNickname,
+               wu.username AS wardUsername, wu.nickname AS wardNickname, wu.identity,
+               b.requested_at AS requestedAt, b.activated_at AS activatedAt,
+               b.unbound_at AS unboundAt, b.unbind_reason AS unbindReason,
+               b.unbound_by_role AS unboundByRole
+        FROM guardian_binding b
+        INNER JOIN `user` gu ON gu.id = b.guardian_user_id
+        INNER JOIN `user` wu ON wu.id = b.ward_user_id
+        <include refid="adminWhere"/>
+        ORDER BY b.id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countAdminPage" resultType="long">
+        SELECT COUNT(*)
+        FROM guardian_binding b
+        INNER JOIN `user` gu ON gu.id = b.guardian_user_id
+        INNER JOIN `user` wu ON wu.id = b.ward_user_id
+        <include refid="adminWhere"/>
+    </select>
+
+    <select id="selectAdminExport" resultType="java.util.LinkedHashMap">
+        SELECT b.id, b.status, gu.username AS guardianUsername, gu.nickname AS guardianNickname,
+               wu.username AS wardUsername, wu.nickname AS wardNickname, wu.identity,
+               b.requested_at AS requestedAt, b.activated_at AS activatedAt,
+               b.unbound_at AS unboundAt, b.unbind_reason AS unbindReason
+        FROM guardian_binding b
+        INNER JOIN `user` gu ON gu.id = b.guardian_user_id
+        INNER JOIN `user` wu ON wu.id = b.ward_user_id
+        <include refid="adminWhere"/>
+        ORDER BY b.id DESC
+    </select>
+
+    <select id="countActiveTotal" resultType="long">
+        SELECT COUNT(*) FROM guardian_binding WHERE status = 'ACTIVE'
+    </select>
+</mapper>

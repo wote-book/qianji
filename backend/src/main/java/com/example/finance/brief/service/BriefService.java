@@ -2,10 +2,13 @@ package com.example.finance.brief.service;
 
 import com.example.finance.budget.service.BudgetService;
 import com.example.finance.common.BizException;
+import com.example.finance.common.IdentityLabels;
 import com.example.finance.goal.entity.Goal;
 import com.example.finance.goal.service.GoalService;
 import com.example.finance.insight.service.InsightService;
 import com.example.finance.record.mapper.RecordMapper;
+import com.example.finance.user.entity.User;
+import com.example.finance.user.mapper.UserMapper;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -37,6 +40,7 @@ public class BriefService {
     private final BudgetService budgetService;
     private final GoalService goalService;
     private final InsightService insightService;
+    private final UserMapper userMapper;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Value("${app.brief.timeout-ms:15000}")
@@ -97,12 +101,45 @@ public class BriefService {
         BigDecimal prevIncome = BudgetService.toDecimal(prevRaw.get("income"));
         BigDecimal prevExpense = BudgetService.toDecimal(prevRaw.get("expense"));
 
-        LocalDate today = LocalDate.now();
-        Map<String, Object> todayRaw = recordMapper.sumByRange(userId, today, today);
-        Map<String, Object> yesterdayRaw = recordMapper.sumByRange(userId, today.minusDays(1), today.minusDays(1));
-        BigDecimal todayIncome = BudgetService.toDecimal(todayRaw.get("income"));
-        BigDecimal todayExpense = BudgetService.toDecimal(todayRaw.get("expense"));
-        BigDecimal yesterdayExpense = BudgetService.toDecimal(yesterdayRaw.get("expense"));
+        // 当前月才谈"今天/昨天"；历史月改为月度节奏（日均、峰值日），避免月末两天对比的怪异表达
+        boolean currentMonth = ym.equals(YearMonth.now());
+        Map<String, Object> day = new LinkedHashMap<>();
+        if (currentMonth) {
+            LocalDate today = LocalDate.now();
+            Map<String, Object> todayRaw = recordMapper.sumByRange(userId, today, today);
+            Map<String, Object> yesterdayRaw = recordMapper.sumByRange(userId, today.minusDays(1), today.minusDays(1));
+            BigDecimal todayIncome = BudgetService.toDecimal(todayRaw.get("income"));
+            BigDecimal todayExpense = BudgetService.toDecimal(todayRaw.get("expense"));
+            BigDecimal yesterdayExpense = BudgetService.toDecimal(yesterdayRaw.get("expense"));
+            day.put("mode", "TODAY");
+            day.put("date", today.toString());
+            day.put("income", todayIncome.setScale(0, RoundingMode.HALF_UP));
+            day.put("expense", todayExpense.setScale(0, RoundingMode.HALF_UP));
+            day.put("yesterdayExpense", yesterdayExpense.setScale(0, RoundingMode.HALF_UP));
+            day.put("expenseChangeRate", changeRate(todayExpense, yesterdayExpense));
+        } else {
+            List<Map<String, Object>> daily = recordMapper.dailyExpense(userId, ym.atDay(1), ym.atEndOfMonth());
+            BigDecimal peakExpense = BigDecimal.ZERO;
+            LocalDate peakDate = null;
+            for (Map<String, Object> row : daily) {
+                BigDecimal amount = BudgetService.toDecimal(row.get("amount"));
+                if (amount.compareTo(peakExpense) > 0) {
+                    peakExpense = amount;
+                    Object rawDay = row.get("day");
+                    if (rawDay instanceof LocalDate localDate) {
+                        peakDate = localDate;
+                    } else if (rawDay instanceof java.sql.Date sqlDate) {
+                        peakDate = sqlDate.toLocalDate();
+                    }
+                }
+            }
+            BigDecimal dailyAvg = expense.divide(BigDecimal.valueOf(ym.lengthOfMonth()), 0, RoundingMode.HALF_UP);
+            day.put("mode", "MONTH");
+            day.put("dailyAvg", dailyAvg);
+            day.put("activeDays", daily.size());
+            day.put("peakDate", peakDate == null ? null : peakDate.toString());
+            day.put("peakExpense", peakExpense.setScale(0, RoundingMode.HALF_UP));
+        }
 
         List<Map<String, Object>> top = new ArrayList<>();
         List<Map<String, Object>> categories = recordMapper.sumByCategory(
@@ -129,6 +166,9 @@ public class BriefService {
 
         int anomalyCount = insightService.anomalies(userId, ym.toString()).size();
 
+        User user = userMapper.selectById(userId);
+        String identity = user == null ? null : user.getIdentity();
+
         BigDecimal net = income.subtract(expense);
         BigDecimal savingsRate = income.compareTo(BigDecimal.ZERO) > 0
                 ? net.multiply(BigDecimal.valueOf(100)).divide(income, 0, RoundingMode.HALF_UP)
@@ -140,13 +180,6 @@ public class BriefService {
         prev.put("expense", prevExpense.setScale(0, RoundingMode.HALF_UP));
         prev.put("net", prevIncome.subtract(prevExpense).setScale(0, RoundingMode.HALF_UP));
 
-        Map<String, Object> day = new LinkedHashMap<>();
-        day.put("date", today.toString());
-        day.put("income", todayIncome.setScale(0, RoundingMode.HALF_UP));
-        day.put("expense", todayExpense.setScale(0, RoundingMode.HALF_UP));
-        day.put("yesterdayExpense", yesterdayExpense.setScale(0, RoundingMode.HALF_UP));
-        day.put("expenseChangeRate", changeRate(todayExpense, yesterdayExpense));
-
         Map<String, Object> summary = new LinkedHashMap<>();
         summary.put("month", ym.toString());
         summary.put("income", income.setScale(0, RoundingMode.HALF_UP));
@@ -156,7 +189,7 @@ public class BriefService {
         summary.put("prevMonth", prev);
         summary.put("expenseChangeRate", changeRate(expense, prevExpense));
         summary.put("incomeChangeRate", changeRate(income, prevIncome));
-        summary.put("today", day);
+        summary.put("daily", day);
         summary.put("topCategories", top);
         summary.put("budgetLimit", budget.get("limitAmt"));
         summary.put("budgetUsed", budget.get("usedAmt"));
@@ -165,6 +198,7 @@ public class BriefService {
         summary.put("goalCount", goals.size());
         summary.put("goalAvgPercent", avgPercent);
         summary.put("anomalyCount", anomalyCount);
+        summary.put("identityLabel", IdentityLabels.label(identity));
         return summary;
     }
 
@@ -190,13 +224,14 @@ public class BriefService {
         whitelist.put("prevMonth", summary.get("prevMonth"));
         whitelist.put("expenseChangeRate", summary.get("expenseChangeRate"));
         whitelist.put("incomeChangeRate", summary.get("incomeChangeRate"));
-        whitelist.put("today", summary.get("today"));
+        whitelist.put("daily", summary.get("daily"));
         whitelist.put("topCategories", summary.get("topCategories"));
         whitelist.put("budgetRatio", summary.get("budgetRatio"));
         whitelist.put("budgetLevel", summary.get("budgetLevel"));
         whitelist.put("goalCount", summary.get("goalCount"));
         whitelist.put("goalAvgPercent", summary.get("goalAvgPercent"));
         whitelist.put("anomalyCount", summary.get("anomalyCount"));
+        whitelist.put("identityLabel", summary.get("identityLabel"));
         try {
             return objectMapper.writeValueAsString(whitelist);
         } catch (Exception e) {
@@ -267,12 +302,21 @@ public class BriefService {
                     .append("。");
         }
 
-        Map<String, Object> today = (Map<String, Object>) summary.get("today");
-        if (today != null) {
-            sb.append("今天支出 ").append(today.get("expense")).append(" 元，昨天 ")
-                    .append(today.get("yesterdayExpense")).append(" 元")
-                    .append(ratePhrase("今天比昨天", (BigDecimal) today.get("expenseChangeRate")))
-                    .append("。");
+        Map<String, Object> daily = (Map<String, Object>) summary.get("daily");
+        if (daily != null) {
+            if ("TODAY".equals(daily.get("mode"))) {
+                sb.append("今天支出 ").append(daily.get("expense")).append(" 元，昨天 ")
+                        .append(daily.get("yesterdayExpense")).append(" 元")
+                        .append(ratePhrase("今天比昨天", (BigDecimal) daily.get("expenseChangeRate")))
+                        .append("。");
+            } else {
+                sb.append("本月日均支出 ").append(daily.get("dailyAvg")).append(" 元");
+                if (daily.get("peakDate") != null) {
+                    sb.append("，支出最多的一天是 ").append(daily.get("peakDate"))
+                            .append("，支出 ").append(daily.get("peakExpense")).append(" 元");
+                }
+                sb.append("，共有 ").append(daily.get("activeDays")).append(" 天产生支出。");
+            }
         }
 
         BigDecimal net = (BigDecimal) summary.get("net");
@@ -320,8 +364,21 @@ public class BriefService {
         } else {
             sb.append("本月未发现明显异常支出。");
         }
-        sb.append("建议保持每日记账习惯，月底复盘分类占比，并为下月设定可执行的支出上限。");
+        sb.append(identityTip((String) summary.get("identityLabel")));
         return sb.toString();
+    }
+
+    private String identityTip(String identityLabel) {
+        if (identityLabel == null) {
+            return "建议保持每日记账习惯，月底复盘分类占比，并为下月设定可执行的支出上限。";
+        }
+        return switch (identityLabel) {
+            case "中学生" -> "结合学生身份，建议把零花钱分成日常开销与储蓄两份，每周固定存下一小笔。";
+            case "大学生" -> "结合大学生身份，建议给聚餐和购物设每周上限，兼职收入优先转入储蓄。";
+            case "上班族" -> "结合上班族身份，建议检查房租与固定订阅占比，把结余率再提高 5%。";
+            case "老板 / 个体" -> "结合经营者身份，建议把个人账户与经营账户分开，并预留 3 个月备用金。";
+            default -> "建议保持每日记账习惯，月底复盘分类占比，并为下月设定可执行的支出上限。";
+        };
     }
 
     private String ratePhrase(String prefix, BigDecimal rate) {

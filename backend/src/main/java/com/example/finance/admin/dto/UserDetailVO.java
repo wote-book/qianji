@@ -10,6 +10,7 @@ public class UserDetailVO {
     private String username;
     private String nickname;
     private String role;
+    private String identity;
     private Integer status;
     private LocalDateTime createTime;
     private long registerDays;
@@ -21,6 +22,7 @@ public class UserDetailVO {
     private long budgetCount;
     private long goalCount;
     private long briefCount;
+    private long guardianCount;
     private long activeDays30;
     private String lastModule;
 }

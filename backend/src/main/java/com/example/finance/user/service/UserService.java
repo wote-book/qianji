@@ -28,6 +28,9 @@ public class UserService {
     private final PasswordEncoder passwordEncoder;
     private final LoginLogMapper loginLogMapper;
 
+    private static final java.util.Set<String> VALID_IDENTITIES =
+            java.util.Set.of("MIDDLE_SCHOOL", "COLLEGE", "EMPLOYEE", "BOSS", "OTHER");
+
     @Transactional(rollbackFor = Exception.class)
     public UserVO register(RegisterRequest request) {
         if (userMapper.selectByUsername(request.username()) != null) {
@@ -37,14 +40,18 @@ public class UserService {
         user.setUsername(request.username().trim());
         user.setPassword(passwordEncoder.encode(request.password()));
         user.setNickname(StringUtils.hasText(request.nickname()) ? request.nickname() : request.username());
-        user.setRole("USER");
+        String role = "GUARDIAN".equals(request.role()) ? "GUARDIAN" : "USER";
+        user.setRole(role);
+        user.setIdentity("USER".equals(role) && StringUtils.hasText(request.identity()) ? request.identity() : null);
         user.setStatus(1);
         if (StringUtils.hasText(request.securityQuestion()) && StringUtils.hasText(request.securityAnswer())) {
             user.setSecurityQuestion(request.securityQuestion().trim());
             user.setSecurityAnswer(passwordEncoder.encode(request.securityAnswer().trim()));
         }
         userMapper.insert(user);
-        categoryService.initPresets(user.getId());
+        if ("USER".equals(role)) {
+            categoryService.initPresets(user.getId());
+        }
         putSession(user);
         return UserVO.of(user);
     }
@@ -82,6 +89,19 @@ public class UserService {
     public void updateProfile(ProfileRequest request) {
         userMapper.updateProfile(SessionContext.userId(), request.nickname().trim());
         SessionContext.session().setAttribute(SessionContext.KEY_NICKNAME, request.nickname().trim());
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public void updateIdentity(String identity) {
+        if (!StringUtils.hasText(identity) || !VALID_IDENTITIES.contains(identity)) {
+            throw new BizException("身份类型不合法");
+        }
+        userMapper.updateIdentity(SessionContext.userId(), identity);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public void confirmCategory() {
+        userMapper.updateCategoryConfirmed(SessionContext.userId(), 1);
     }
 
     @Transactional(rollbackFor = Exception.class)

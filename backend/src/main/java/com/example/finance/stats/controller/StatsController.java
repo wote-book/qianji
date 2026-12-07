@@ -45,4 +45,9 @@ public class StatsController {
     public Result<Map<String, Object>> dailyQuota(@RequestParam String month) {
         return Result.ok(statsService.dailyQuota(SessionContext.userId(), month));
     }
+
+    @GetMapping("/peer")
+    public Result<Map<String, Object>> peer(@RequestParam String month) {
+        return Result.ok(statsService.peer(SessionContext.userId(), month));
+    }
 }

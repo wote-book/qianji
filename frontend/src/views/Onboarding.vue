@@ -3,7 +3,7 @@
     <div class="page-head">
       <div>
         <h2 class="page-title">新手引导</h2>
-        <p class="page-desc">完成五步，搭建属于你的理财工作台。每一步都可以随时返回补充。</p>
+        <p class="page-desc">按顺序完成以下步骤搭建理财工作台；绑定监护人为可选项，可随时跳过。</p>
       </div>
       <el-button type="primary" @click="complete">完成引导，进入看板</el-button>
     </div>
@@ -11,11 +11,17 @@
     <div class="card">
       <div class="card-title">
         <span>准备进度</span>
-        <span class="sub">{{ doneCount }} / {{ steps.length }} 已完成</span>
+        <span class="sub">{{ doneCount }} / {{ requiredSteps.length }} 已完成（监护人可选）</span>
       </div>
       <el-progress :percentage="progress" :stroke-width="12" :show-text="false" />
       <div class="grid grid-3" style="margin-top: 20px">
-        <div v-for="(step, index) in steps" :key="step.key" class="step-card" :class="{ done: step.done }">
+        <div
+          v-for="(step, index) in steps"
+          :key="step.key"
+          class="step-card"
+          :class="{ done: step.done }"
+          @click="go(step.key)"
+        >
           <div class="step-index">
             <el-icon v-if="step.done"><CircleCheckFilled /></el-icon>
             <span v-else>{{ index + 1 }}</span>
@@ -24,9 +30,7 @@
             <div class="step-title">{{ step.title }}</div>
             <div class="step-desc">{{ descriptions[step.key] }}</div>
           </div>
-          <el-button text type="primary" @click="go(step.key)">
-            {{ step.done ? '查看' : '去完成' }}
-          </el-button>
+          <span class="step-link">{{ step.done ? '查看' : '去完成' }}</span>
         </div>
       </div>
     </div>
@@ -61,7 +65,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { onboardingApi } from '@/api'
@@ -70,23 +74,28 @@ const router = useRouter()
 const steps = ref([])
 
 const descriptions = {
-  account: '新建至少一个现金、银行卡或第三方支付账户',
-  category: '注册时已自动创建 12 个预设分类，也可自行增删',
-  record: '记录第一笔收入或支出，余额会自动更新',
+  account: '新建现金、银行卡或第三方支付账户，填写期初余额；记一笔时必须选择支付账户',
+  category: '采用系统自带的 12 个预设分类，也可以自己添加分类；确认后本步骤自动完成',
+  record: '记录第一笔收入或支出，金额、支付方式（账户）、用途（分类）为必填',
   budget: '设置本月总预算或分类预算，掌握消费节奏',
-  goal: '建立一个储蓄目标，记录手工存入进度'
+  goal: '建立一个储蓄目标，记录手工存入进度',
+  guardian: '可选：生成 6 位邀请码，绑定监护人查看授权范围内的消费结构'
 }
 
 const routes = {
-  account: '/accounts',
-  category: '/categories',
-  record: '/records',
-  budget: '/budgets',
-  goal: '/goals'
+  account: '/accounts?guide=accounts',
+  category: '/categories?guide=categories',
+  record: '/records?guide=records',
+  budget: '/budgets?guide=budgets',
+  goal: '/goals?guide=goals',
+  guardian: '/settings?guide=guardian'
 }
 
-const doneCount = computed(() => steps.value.filter((s) => s.done).length)
-const progress = computed(() => (steps.value.length ? Math.round((doneCount.value / steps.value.length) * 100) : 0))
+const requiredSteps = computed(() => steps.value.filter((step) => step.key !== 'guardian'))
+const doneCount = computed(() => requiredSteps.value.filter((s) => s.done).length)
+const progress = computed(() =>
+  requiredSteps.value.length ? Math.round((doneCount.value / requiredSteps.value.length) * 100) : 0
+)
 
 function go(key) {
   router.push(routes[key] || '/dashboard')
@@ -103,7 +112,12 @@ async function complete() {
   router.push('/dashboard')
 }
 
-onMounted(load)
+onMounted(() => {
+  load()
+  window.addEventListener('finance:onboarding-refresh', load)
+})
+
+onBeforeUnmount(() => window.removeEventListener('finance:onboarding-refresh', load))
 </script>
 
 <style scoped>
@@ -123,8 +137,18 @@ onMounted(load)
   border-color: var(--border-strong);
 }
 
+.step-card {
+  cursor: pointer;
+}
+
 .step-card:hover {
   border-color: var(--border-strong);
+}
+
+.step-link {
+  font-size: 12.5px;
+  color: var(--el-color-primary);
+  flex-shrink: 0;
 }
 
 .step-index {

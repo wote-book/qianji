@@ -17,6 +17,10 @@ public interface UserMapper {
 
     int updateProfile(@Param("id") Long id, @Param("nickname") String nickname);
 
+    int updateIdentity(@Param("id") Long id, @Param("identity") String identity);
+
+    int updateCategoryConfirmed(@Param("id") Long id, @Param("confirmed") Integer confirmed);
+
     int updatePassword(@Param("id") Long id, @Param("password") String password);
 
     int updateSecurity(@Param("id") Long id,

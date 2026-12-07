@@ -11,6 +11,8 @@ public class User {
     private String password;
     private String nickname;
     private String role;
+    private String identity;
+    private Integer categoryConfirmed;
     private Integer status;
     private String securityQuestion;
     private String securityAnswer;

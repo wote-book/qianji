@@ -56,7 +56,7 @@ public class DemoController {
         String error;
         try {
             recordService.create(userId, new RecordRequest(account.getId(), category.getId(),
-                    new BigDecimal("100.00"), "EXPENSE", LocalDate.now(), "演示：余额不足的支出"));
+                    new BigDecimal("100.00"), "EXPENSE", LocalDate.now(), "演示：余额不足的支出", null, true));
             error = "未触发失败";
         } catch (BizException e) {
             error = e.getMessage();

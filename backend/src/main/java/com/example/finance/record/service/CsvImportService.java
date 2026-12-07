@@ -173,7 +173,7 @@ public class CsvImportService {
             }
             recordService.createImported(userId,
                     new RecordRequest(account.getId(), category.getId(), row.getAmount(), type,
-                            row.getDate(), row.getRemark()),
+                            row.getDate(), row.getRemark(), null, true),
                     "CSV", dedupKey);
             inserted++;
         }

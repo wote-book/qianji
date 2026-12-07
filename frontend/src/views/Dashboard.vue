@@ -89,6 +89,36 @@
       </div>
     </div>
 
+    <div class="card peer-card section-gap">
+      <div class="peer-left">
+        <div class="card-title">
+          <span>同身份储蓄对比</span>
+          <el-tooltip
+            content="按近 90 天累计结余（收入−支出）与同身份、且期间有收入的其他用户比较，仅展示百分位与样本量，不展示任何他人金额。样本少于 5 人时不显示结果。"
+            placement="top"
+          >
+            <el-icon class="peer-help"><QuestionFilled /></el-icon>
+          </el-tooltip>
+        </div>
+        <template v-if="peer.eligible">
+          <div class="peer-value">
+            <b>{{ peer.percentile }}%</b>
+            <span>近 90 天累计结余超过同身份「{{ peer.identityLabel }}」的用户</span>
+          </div>
+          <div class="muted">当前样本 {{ peer.sampleSize }} 人 · 数据仅用于匿名对比</div>
+        </template>
+        <template v-else>
+          <div class="peer-empty">{{ peer.message || '暂无同身份对比数据' }}</div>
+          <el-button v-if="!peer.identity" text type="primary" @click="router.push('/settings')">
+            去设置我的身份
+          </el-button>
+        </template>
+      </div>
+      <div v-if="peer.eligible" class="peer-ring">
+        <div class="ring-track"><span class="ring-fill" :style="{ height: Math.min(peer.percentile, 100) + '%' }" /></div>
+      </div>
+    </div>
+
     <div class="grid grid-2 section-gap">
       <div class="card">
         <div class="card-title">
@@ -230,6 +260,7 @@ const budget = ref({})
 const goals = ref([])
 const recent = ref([])
 const trend = ref({ labels: [], income: [], expense: [] })
+const peer = ref({})
 
 const categoryBudgets = computed(() => (budget.value.budgets || []).filter((b) => b.categoryId !== 0))
 
@@ -282,6 +313,7 @@ async function load() {
     end: new Date().toISOString().slice(0, 10),
     granularity: 'month'
   })
+  peer.value = await statsApi.peer(month.value)
 }
 
 onMounted(load)
@@ -409,5 +441,65 @@ onBeforeUnmount(() => window.removeEventListener('finance:records-changed', load
   font-size: 11.5px;
   color: var(--text-sub);
   margin-top: 6px;
+}
+.peer-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.peer-help {
+  color: var(--text-muted);
+  margin-left: 4px;
+  cursor: help;
+}
+
+.peer-value {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.peer-value b {
+  font-size: 30px;
+  font-weight: 600;
+  color: var(--el-color-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.peer-value span {
+  font-size: 13.5px;
+  color: var(--text-main);
+}
+
+.peer-empty {
+  font-size: 13px;
+  color: var(--text-sub);
+  margin-bottom: 4px;
+}
+
+.peer-ring {
+  width: 14px;
+  height: 64px;
+}
+
+.ring-track {
+  position: relative;
+  width: 14px;
+  height: 64px;
+  background: var(--raised-bg);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.ring-fill {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  background: var(--el-color-primary);
 }
 </style>

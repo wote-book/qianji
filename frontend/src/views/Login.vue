@@ -91,6 +91,17 @@
               <el-form-item label="昵称">
                 <el-input v-model="registerForm.nickname" size="large" placeholder="选填，默认与用户名一致" :prefix-icon="Avatar" />
               </el-form-item>
+              <el-form-item label="账号类型">
+                <el-radio-group v-model="registerForm.role">
+                  <el-radio-button value="USER">普通用户</el-radio-button>
+                  <el-radio-button value="GUARDIAN">监护人</el-radio-button>
+                </el-radio-group>
+              </el-form-item>
+              <el-form-item v-if="registerForm.role === 'USER'" label="我的身份">
+                <el-select v-model="registerForm.identity" size="large" style="width: 100%">
+                  <el-option v-for="item in identityOptions" :key="item.value" :label="item.label" :value="item.value" />
+                </el-select>
+              </el-form-item>
               <el-form-item label="安全问题（选填，用于找回密码）">
                 <el-input v-model="registerForm.securityQuestion" size="large" placeholder="例如：我的第一只宠物名字？" />
               </el-form-item>
@@ -187,9 +198,19 @@ const registerForm = reactive({
   username: '',
   password: '',
   nickname: '',
+  role: 'USER',
+  identity: 'EMPLOYEE',
   securityQuestion: '',
   securityAnswer: ''
 })
+
+const identityOptions = [
+  { value: 'MIDDLE_SCHOOL', label: '中学生' },
+  { value: 'COLLEGE', label: '大学生' },
+  { value: 'EMPLOYEE', label: '上班族' },
+  { value: 'BOSS', label: '老板 / 个体' },
+  { value: 'OTHER', label: '其他' }
+]
 const forgotVisible = ref(false)
 const forgotShowPassword = ref(false)
 const forgotTyping = ref(false)
@@ -221,7 +242,8 @@ const DOCS = {
         h: '三、数据如何使用',
         p: [
           '数据仅用于向你本人展示账本、统计图表与智能简报，不会用于广告投放或对外销售。',
-          '管理员仅能查看账号元数据与使用规模的数量、聚合指标，无法查看具体金额与明细。'
+          '管理员仅能查看账号元数据与使用规模的数量、聚合指标，无法查看具体金额与明细。',
+          '只有在你在「个人设置 → 监护人」中主动确认并逐项授权后，监护人才能查看对应的聚合信息（分类占比、预算执行、金额区间或趋势），且你可随时调整授权或解绑。'
         ]
       },
       {
@@ -360,7 +382,13 @@ async function doLogin() {
   try {
     await store.login({ ...loginForm })
     ElMessage.success('登录成功')
-    router.replace(store.isAdmin ? '/admin/overview' : redirect.value)
+    if (store.isAdmin) {
+      router.replace('/admin/overview')
+    } else if (store.isGuardian) {
+      router.replace('/guardian/wards')
+    } else {
+      router.replace(redirect.value)
+    }
   } finally {
     loading.value = false
   }
@@ -380,7 +408,7 @@ async function doRegister() {
   try {
     await store.register({ ...registerForm })
     ElMessage.success('注册成功，已自动登录')
-    router.replace('/onboarding')
+    router.replace(store.isGuardian ? '/guardian/wards' : '/onboarding')
   } finally {
     loading.value = false
   }

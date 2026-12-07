@@ -71,6 +71,7 @@ const store = useUserStore()
 const menus = [
   { path: '/admin/overview', title: '运营总览', icon: 'DataAnalysis' },
   { path: '/admin/users', title: '用户管理', icon: 'UserFilled' },
+  { path: '/admin/guardians', title: '监护关系', icon: 'Connection' },
   { path: '/admin/usage', title: '使用分析', icon: 'TrendCharts' },
   { path: '/admin/logs', title: '系统日志', icon: 'Document' }
 ]

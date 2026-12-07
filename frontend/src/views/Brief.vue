@@ -2,8 +2,11 @@
   <div class="page">
     <div class="page-head">
       <div>
-        <h2 class="page-title">智能财务简报</h2>
-        <p class="page-desc">系统先在本地聚合本月与上月收支、今日与昨日支出、预算、目标与异常，再将脱敏摘要交给模型生成自然语言总结；失败时自动降级为规则简报。</p>
+        <h2 class="page-title">
+          智能财务简报
+          <el-tag v-if="identityLabelText" size="small" effect="plain" class="identity-tag">{{ identityLabelText }}</el-tag>
+        </h2>
+        <p class="page-desc">系统先在本地聚合本月与上月收支、日常支出节奏、预算、目标与异常，再将脱敏摘要交给模型生成自然语言总结；失败时自动降级为规则简报。</p>
       </div>
       <div class="inline-form">
         <el-date-picker v-model="month" type="month" value-format="YYYY-MM" :clearable="false" style="width: 150px" />
@@ -13,22 +16,12 @@
       </div>
     </div>
 
-    <div class="grid grid-3">
-      <div class="card feature">
-        <div class="feature-icon"><el-icon><TrendCharts /></el-icon></div>
-        <b>本地聚合</b>
-        <span>本月与上月收支、今日与昨日支出、储蓄率、TOP3 分类、预算执行率、目标进度与异常笔数</span>
-      </div>
-      <div class="card feature">
-        <div class="feature-icon"><el-icon><Lock /></el-icon></div>
-        <b>白名单脱敏</b>
-        <span>仅发送聚合后的数字与分类名，不发送账号、账户名与备注原文</span>
-      </div>
-      <div class="card feature">
-        <div class="feature-icon"><el-icon><RefreshLeft /></el-icon></div>
-        <b>稳定降级</b>
-        <span>3 秒超时、未配置密钥或输出校验失败时，自动切换规则模板</span>
-      </div>
+    <div class="brief-guide">
+      <span class="guide-label">简报包含</span>
+      <span class="guide-item"><b>收支与储蓄</b>收入、支出、结余与储蓄率，并和上月对比</span>
+      <span class="guide-item"><b>日常节奏</b>当月对比今天与昨天，历史月份看日均与最高支出日</span>
+      <span class="guide-item"><b>消费结构</b>支出 TOP3 分类及占比</span>
+      <span class="guide-item"><b>预算与目标</b>预算执行率、目标完成度、异常提示与 2 条建议</span>
     </div>
 
     <div v-if="brief" class="card section-gap brief-card">
@@ -45,7 +38,7 @@
         </div>
       </div>
       <el-divider />
-      <div class="brief-content">{{ brief.content }}</div>
+      <div class="brief-content" v-html="renderContent(brief.content)"></div>
       <div class="brief-foot muted">
         简报基于当前账号在 {{ brief.period || month }} 的真实数据生成，仅作为个人理财参考，不构成投资建议。
       </div>
@@ -56,42 +49,58 @@
       <div class="empty-title">{{ loading ? '正在分析你的财务数据…' : '点击右上角生成简报' }}</div>
       <div class="muted">建议在每月月末生成，便于复盘当月消费结构与预算执行情况。</div>
     </div>
-
-    <div class="card section-gap">
-      <div class="card-title">简报包含什么</div>
-      <div class="grid grid-2">
-        <div class="include-item">
-          <span class="dot"></span>
-          <div><b>收支与储蓄</b><p>本月收入、支出、结余（存下多少钱）与储蓄率，并和上月对比增减。</p></div>
-        </div>
-        <div class="include-item">
-          <span class="dot"></span>
-          <div><b>今日与昨日</b><p>今天和昨天的支出金额与变化幅度，今天没记账会提醒你。</p></div>
-        </div>
-        <div class="include-item">
-          <span class="dot"></span>
-          <div><b>消费结构</b><p>支出 TOP3 分类及占比，识别主要花销方向。</p></div>
-        </div>
-        <div class="include-item">
-          <span class="dot"></span>
-          <div><b>预算、目标与建议</b><p>预算执行率与红黄绿分级、目标完成度、异常支出提示，末尾给 2 条具体建议。</p></div>
-        </div>
-      </div>
-    </div>
   </div>
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { MagicStick } from '@element-plus/icons-vue'
 import { briefApi } from '@/api'
 import { currentMonth } from '@/utils/format'
+import { useUserStore } from '@/stores/user'
+import { identityLabel } from '@/utils/identity'
+
+const store = useUserStore()
+const identityLabelText = computed(() => (store.identity ? identityLabel(store.identity) : ''))
 
 const month = ref(currentMonth())
 const brief = ref(null)
 const loading = ref(false)
 const generatedAt = ref('')
+
+function renderContent(text) {
+  if (!text) return ''
+  const escaped = String(text)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+  const lines = escaped.split(/\r?\n/)
+  let html = ''
+  let inList = false
+  for (const raw of lines) {
+    const line = raw.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    if (/^\s*[-•]\s+/.test(raw)) {
+      if (!inList) {
+        html += '<ul>'
+        inList = true
+      }
+      html += `<li>${line.replace(/^\s*[-•]\s+/, '')}</li>`
+      continue
+    }
+    if (inList) {
+      html += '</ul>'
+      inList = false
+    }
+    if (line.trim()) {
+      html += `<p>${line}</p>`
+    }
+  }
+  if (inList) {
+    html += '</ul>'
+  }
+  return html
+}
 
 async function generate() {
   loading.value = true
@@ -108,34 +117,29 @@ async function generate() {
 </script>
 
 <style scoped>
-.feature {
+.brief-guide {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.feature b {
-  font-size: 14px;
-}
-
-.feature span {
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 22px;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--raised-bg);
   font-size: 12.5px;
   line-height: 1.7;
   color: var(--text-sub);
 }
 
-.feature-icon {
-  width: 36px;
-  height: 36px;
-  border-radius: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 17px;
-  margin-bottom: 4px;
-  background: var(--raised-bg);
-  border: 1px solid var(--border);
-  color: var(--text-sub);
+.brief-guide .guide-label {
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+.brief-guide .guide-item b {
+  margin-right: 6px;
+  color: var(--text-main);
+  font-weight: 600;
 }
 
 .brief-card {
@@ -161,9 +165,32 @@ async function generate() {
 }
 
 .brief-content {
-  white-space: pre-line;
-  line-height: 1.9;
-  font-size: 14px;
+  line-height: 2;
+  font-size: 15px;
+  color: var(--text-main);
+}
+
+.brief-content :deep(p) {
+  margin: 0 0 14px;
+}
+
+.brief-content :deep(strong) {
+  font-weight: 700;
+  color: #1f2937;
+}
+
+.brief-content :deep(ul) {
+  margin: 0 0 14px;
+  padding-left: 20px;
+}
+
+.brief-content :deep(li) {
+  margin-bottom: 6px;
+}
+
+.brief-content :deep(p:last-child),
+.brief-content :deep(ul:last-child) {
+  margin-bottom: 0;
 }
 
 .brief-foot {
@@ -193,29 +220,9 @@ async function generate() {
   font-weight: 600;
 }
 
-.include-item {
-  display: flex;
-  gap: 12px;
-  padding: 12px 0;
-}
-
-.include-item .dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--text-muted);
-  margin-top: 8px;
-  flex-shrink: 0;
-}
-
-.include-item b {
-  font-size: 13.5px;
-}
-
-.include-item p {
-  margin: 4px 0 0;
-  font-size: 12.5px;
-  color: var(--text-sub);
-  line-height: 1.7;
+.identity-tag {
+  margin-left: 6px;
+  border-radius: 4px;
+  vertical-align: middle;
 }
 </style>

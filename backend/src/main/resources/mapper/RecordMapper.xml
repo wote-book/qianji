@@ -11,6 +11,7 @@
         <result property="amount" column="amount"/>
         <result property="type" column="type"/>
         <result property="recordDate" column="record_date"/>
+        <result property="recordTime" column="record_time"/>
         <result property="remark" column="remark"/>
         <result property="source" column="source"/>
         <result property="dedupKey" column="dedup_key"/>
@@ -20,7 +21,7 @@
     </resultMap>
 
     <sql id="baseCols">
-        r.id, r.user_id, r.account_id, r.category_id, r.amount, r.type, r.record_date,
+        r.id, r.user_id, r.account_id, r.category_id, r.amount, r.type, r.record_date, r.record_time,
         r.remark, r.source, r.dedup_key, r.create_time,
         a.acc_name AS account_name, c.name AS category_name
     </sql>
@@ -75,20 +76,33 @@
     </select>
 
     <select id="selectByDedupKey" resultMap="RecordMap">
-        SELECT id, user_id, account_id, category_id, amount, type, record_date, remark, source, dedup_key, create_time
+        SELECT id, user_id, account_id, category_id, amount, type, record_date, record_time,
+               remark, source, dedup_key, create_time
         FROM `record`
         WHERE user_id = #{userId} AND dedup_key = #{dedupKey}
     </select>
 
+    <select id="findSameAmount" resultType="java.util.LinkedHashMap">
+        SELECT r.id, r.record_date AS recordDate, r.record_time AS recordTime, r.amount, r.type,
+               c.name AS categoryName, a.acc_name AS accountName, r.remark
+        FROM `record` r
+        LEFT JOIN account a ON a.id = r.account_id
+        LEFT JOIN category c ON c.id = r.category_id
+        WHERE r.user_id = #{userId} AND r.type = #{type} AND r.amount = #{amount}
+          AND r.record_date = #{date}
+        ORDER BY r.id DESC
+        LIMIT 5
+    </select>
+
     <insert id="insert" useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO `record` (user_id, account_id, category_id, amount, type, record_date, remark, source, dedup_key)
-        VALUES (#{userId}, #{accountId}, #{categoryId}, #{amount}, #{type}, #{recordDate}, #{remark}, #{source}, #{dedupKey})
+        INSERT INTO `record` (user_id, account_id, category_id, amount, type, record_date, record_time, remark, source, dedup_key)
+        VALUES (#{userId}, #{accountId}, #{categoryId}, #{amount}, #{type}, #{recordDate}, #{recordTime}, #{remark}, #{source}, #{dedupKey})
     </insert>
 
     <update id="update">
         UPDATE `record`
         SET account_id = #{accountId}, category_id = #{categoryId}, amount = #{amount},
-            type = #{type}, record_date = #{recordDate}, remark = #{remark}
+            type = #{type}, record_date = #{recordDate}, record_time = #{recordTime}, remark = #{remark}
         WHERE id = #{id} AND user_id = #{userId}
     </update>
 
@@ -177,5 +191,23 @@
         WHERE r.user_id = #{userId}
         ORDER BY r.record_date DESC, r.id DESC
         LIMIT #{limit}
+    </select>
+    <select id="peerNetByRange" resultType="java.util.LinkedHashMap">
+        SELECT r.user_id AS userId,
+               COALESCE(SUM(CASE WHEN r.type = 'INCOME' THEN r.amount ELSE -r.amount END), 0) AS net,
+               COALESCE(SUM(CASE WHEN r.type = 'INCOME' THEN r.amount ELSE 0 END), 0) AS income
+        FROM `record` r
+        INNER JOIN `user` u ON u.id = r.user_id
+        WHERE u.identity = #{identity} AND u.status = 1 AND u.role = 'USER'
+          AND r.record_date BETWEEN #{start} AND #{end}
+        GROUP BY r.user_id
+    </select>
+    <select id="dailyExpense" resultType="java.util.LinkedHashMap">
+        SELECT record_date AS day, COALESCE(SUM(amount), 0) AS amount
+        FROM `record`
+        WHERE user_id = #{userId} AND type = 'EXPENSE'
+          AND record_date BETWEEN #{start} AND #{end}
+        GROUP BY record_date
+        ORDER BY record_date
     </select>
 </mapper>

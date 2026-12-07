@@ -20,6 +20,7 @@
         </el-select>
         <el-select v-model="filters.role" placeholder="全部角色" clearable style="width: 130px">
           <el-option label="普通用户" value="USER" />
+          <el-option label="监护人" value="GUARDIAN" />
           <el-option label="管理员" value="ADMIN" />
         </el-select>
         <el-select v-model="filters.segment" placeholder="全部活跃分层" clearable style="width: 150px">
@@ -43,8 +44,8 @@
         <el-table-column label="昵称" prop="nickname" min-width="110" />
         <el-table-column label="角色" width="100">
           <template #default="{ row }">
-            <el-tag :type="row.role === 'ADMIN' ? 'warning' : 'primary'" effect="light" size="small" class="tag-soft">
-              {{ row.role === 'ADMIN' ? '管理员' : '普通用户' }}
+            <el-tag :type="row.role === 'ADMIN' ? 'warning' : row.role === 'GUARDIAN' ? 'success' : 'primary'" effect="light" size="small" class="tag-soft">
+              {{ row.role === 'ADMIN' ? '管理员' : row.role === 'GUARDIAN' ? '监护人' : '普通用户' }}
             </el-tag>
           </template>
         </el-table-column>
@@ -101,13 +102,14 @@
           <div class="detail-avatar">{{ (detail.nickname || detail.username || 'U').slice(0, 1) }}</div>
           <div>
             <div class="detail-name">{{ detail.nickname || detail.username }}</div>
-            <div class="muted">@{{ detail.username }} · {{ detail.role === 'ADMIN' ? '管理员' : '普通用户' }}</div>
+            <div class="muted">@{{ detail.username }} · {{ detail.role === 'ADMIN' ? '管理员' : detail.role === 'GUARDIAN' ? '监护人' : '普通用户' }}</div>
           </div>
         </div>
 
         <div class="detail-group">
           <div class="group-title">基础资料</div>
           <div class="kv"><span>用户 ID</span><b>{{ detail.id }}</b></div>
+          <div class="kv"><span>身份</span><b>{{ identityLabel(detail.identity) }}</b></div>
           <div class="kv"><span>注册时间</span><b>{{ datetime(detail.createTime) }}</b></div>
           <div class="kv"><span>注册天数</span><b>{{ detail.registerDays }} 天</b></div>
           <div class="kv"><span>账号状态</span><b>{{ detail.status === 1 ? '启用' : '禁用' }}</b></div>
@@ -124,6 +126,7 @@
             <div class="count-item"><b>{{ detail.budgetCount }}</b><span>预算</span></div>
             <div class="count-item"><b>{{ detail.goalCount }}</b><span>目标</span></div>
             <div class="count-item"><b>{{ detail.briefCount }}</b><span>简报调用</span></div>
+            <div class="count-item"><b>{{ detail.guardianCount }}</b><span>监护人</span></div>
           </div>
         </div>
 
@@ -151,6 +154,7 @@ import { onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { adminApi, downloadBlob } from '@/api'
+import { identityLabel } from '@/utils/identity'
 
 const route = useRoute()
 

@@ -186,7 +186,7 @@
     </select>
 
     <select id="selectUserDetail" resultType="com.example.finance.admin.dto.UserDetailVO">
-        SELECT u.id, u.username, u.nickname, u.role, u.status, u.create_time,
+        SELECT u.id, u.username, u.nickname, u.role, u.identity, u.status, u.create_time,
                DATEDIFF(CURDATE(), DATE(u.create_time)) AS register_days,
                u.last_login_time, u.last_login_ip,
                (SELECT COUNT(*) FROM account x WHERE x.user_id = u.id) AS account_count,
@@ -195,6 +195,8 @@
                (SELECT COUNT(*) FROM budget x WHERE x.user_id = u.id) AS budget_count,
                (SELECT COUNT(*) FROM goal x WHERE x.user_id = u.id) AS goal_count,
                (SELECT COUNT(*) FROM usage_event x WHERE x.user_id = u.id AND x.module = 'BRIEF') AS brief_count,
+               (SELECT COUNT(*) FROM guardian_binding g
+                WHERE g.ward_user_id = u.id AND g.status = 'ACTIVE') AS guardian_count,
                (SELECT COUNT(DISTINCT DATE(x.create_time)) FROM usage_event x
                 WHERE x.user_id = u.id AND x.create_time &gt;= DATE_SUB(CURDATE(), INTERVAL 29 DAY)) AS active_days_30,
                (SELECT x.module FROM usage_event x WHERE x.user_id = u.id

@@ -3,10 +3,14 @@ package com.example.finance.stats.service;
 import com.example.finance.account.mapper.AccountMapper;
 import com.example.finance.budget.entity.Budget;
 import com.example.finance.budget.service.BudgetService;
+import com.example.finance.common.IdentityLabels;
 import com.example.finance.goal.service.GoalService;
 import com.example.finance.record.entity.Record;
 import com.example.finance.record.mapper.RecordMapper;
+import com.example.finance.user.entity.User;
+import com.example.finance.user.mapper.UserMapper;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -24,6 +28,10 @@ public class StatsService {
     private final AccountMapper accountMapper;
     private final BudgetService budgetService;
     private final GoalService goalService;
+    private final UserMapper userMapper;
+
+    @Value("${app.peer.min-sample:5}")
+    private int peerMinSample;
 
     public Map<String, Object> summary(Long userId, String month) {
         YearMonth ym = BudgetService.parseMonth(month);
@@ -169,6 +177,59 @@ public class StatsService {
             result.put("dailyQuota", remain.divide(BigDecimal.valueOf(remainDays), 2, RoundingMode.DOWN));
             result.put("message", "按剩余 " + remainDays + " 天计算");
         }
+        return result;
+    }
+
+    /**
+     * 同身份结余对比：只返回百分位与样本量，不返回任何个体金额。
+     */
+    public Map<String, Object> peer(Long userId, String month) {
+        YearMonth ym = BudgetService.parseMonth(month);
+        User me = userMapper.selectById(userId);
+        String identity = me == null ? null : me.getIdentity();
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("month", month);
+        result.put("identity", identity);
+        result.put("identityLabel", IdentityLabels.label(identity));
+
+        if (!IdentityLabels.valid(identity)) {
+            result.put("eligible", false);
+            result.put("sampleSize", 0);
+            result.put("message", "设置身份后可查看同身份对比");
+            return result;
+        }
+
+        List<Map<String, Object>> rows = recordMapper.peerNetByRange(identity,
+                LocalDate.now().minusDays(89), LocalDate.now());
+        List<BigDecimal> nets = new ArrayList<>();
+        BigDecimal myNet = BigDecimal.ZERO;
+        for (Map<String, Object> row : rows) {
+            BigDecimal income = BudgetService.toDecimal(row.get("income"));
+            if (income.compareTo(BigDecimal.ZERO) <= 0) {
+                continue; // 当月无收入不参与分布，避免 0 结余把样本压扁
+            }
+            BigDecimal net = BudgetService.toDecimal(row.get("net"));
+            nets.add(net);
+            if (String.valueOf(userId).equals(String.valueOf(row.get("userId")))) {
+                myNet = net;
+            }
+        }
+
+        int sample = nets.size();
+        result.put("sampleSize", sample);
+        if (sample < peerMinSample) {
+            result.put("eligible", false);
+            result.put("message", "同身份样本不足，继续积累后可见");
+            return result;
+        }
+
+        final BigDecimal targetNet = myNet;
+        long lower = nets.stream().filter(n -> n.compareTo(targetNet) < 0).count();
+        int percentile = (int) Math.floor(lower * 100.0 / sample);
+        result.put("eligible", true);
+        result.put("percentile", percentile);
+        result.put("message", "已超过同身份 " + percentile + "% 的用户");
         return result;
     }
 

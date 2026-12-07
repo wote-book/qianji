@@ -7,6 +7,7 @@ import com.example.finance.category.mapper.CategoryMapper;
 import com.example.finance.common.BizException;
 import com.example.finance.common.PresetCategories;
 import com.example.finance.record.mapper.RecordMapper;
+import com.example.finance.user.mapper.UserMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,6 +24,7 @@ public class CategoryService {
 
     private final CategoryMapper categoryMapper;
     private final RecordMapper recordMapper;
+    private final UserMapper userMapper;
 
     public List<Category> list(Long userId, String type) {
         return categoryMapper.selectByUser(userId, type);
@@ -49,6 +51,7 @@ public class CategoryService {
         category.setIsPreset(0);
         category.setStatus(1);
         categoryMapper.insert(category);
+        userMapper.updateCategoryConfirmed(userId, 1);
         return category;
     }
 
@@ -79,6 +82,9 @@ public class CategoryService {
             category.setStatus(1);
             categoryMapper.insert(category);
             added++;
+        }
+        if (added > 0) {
+            userMapper.updateCategoryConfirmed(userId, 1);
         }
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("added", added);
@@ -131,6 +137,26 @@ public class CategoryService {
     @Transactional(rollbackFor = Exception.class)
     public void initPresets(Long userId) {
         for (PresetCategories.Preset preset : PresetCategories.ALL) {
+            Category category = new Category();
+            category.setUserId(userId);
+            category.setName(preset.name());
+            category.setType(preset.type());
+            category.setIcon(preset.icon());
+            category.setIsPreset(1);
+            category.setStatus(1);
+            categoryMapper.insert(category);
+        }
+    }
+
+    /**
+     * 幂等补齐预设分类：已存在的同名分类跳过，适合数据修复与老用户兼容。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void ensurePresets(Long userId) {
+        for (PresetCategories.Preset preset : PresetCategories.ALL) {
+            if (categoryMapper.selectByUserTypeName(userId, preset.type(), preset.name()) != null) {
+                continue;
+            }
             Category category = new Category();
             category.setUserId(userId);
             category.setName(preset.name());

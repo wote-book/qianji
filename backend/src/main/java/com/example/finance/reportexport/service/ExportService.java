@@ -35,12 +35,13 @@ public class ExportService {
     public void exportExcel(Long userId, LocalDate start, LocalDate end, HttpServletResponse response) {
         List<Record> records = query(userId, start, end);
         List<List<String>> head = List.of(
-                List.of("日期"), List.of("类型"), List.of("分类"), List.of("账户"),
+                List.of("日期"), List.of("时间"), List.of("类型"), List.of("分类"), List.of("账户"),
                 List.of("金额"), List.of("备注"), List.of("来源"));
         List<List<Object>> rows = new ArrayList<>();
         for (Record record : records) {
             List<Object> row = new ArrayList<>();
             row.add(record.getRecordDate() == null ? "" : record.getRecordDate().toString());
+            row.add(record.getRecordTime() == null ? "" : record.getRecordTime().toString());
             row.add("INCOME".equals(record.getType()) ? "收入" : "支出");
             row.add(record.getCategoryName() == null ? "" : record.getCategoryName());
             row.add(record.getAccountName() == null ? "" : record.getAccountName());
@@ -100,9 +101,9 @@ public class ExportService {
             range.setAlignment(Element.ALIGN_CENTER);
             document.add(range);
 
-            PdfPTable table = new PdfPTable(new float[]{2f, 1.4f, 2.2f, 2.2f, 1.8f, 5f});
+            PdfPTable table = new PdfPTable(new float[]{2f, 1.2f, 1.4f, 2.2f, 2.2f, 1.8f, 4.5f});
             table.setWidthPercentage(100);
-            String[] heads = {"日期", "类型", "分类", "账户", "金额", "备注"};
+            String[] heads = {"日期", "时间", "类型", "分类", "账户", "金额", "备注"};
             for (String h : heads) {
                 PdfPCell cell = new PdfPCell(new Phrase(h, headFont));
                 cell.setBackgroundColor(new Color(235, 240, 250));
@@ -112,6 +113,7 @@ public class ExportService {
             }
             for (Record record : records) {
                 addCell(table, record.getRecordDate() == null ? "" : record.getRecordDate().toString(), normal);
+                addCell(table, record.getRecordTime() == null ? "" : record.getRecordTime().toString(), normal);
                 addCell(table, "INCOME".equals(record.getType()) ? "收入" : "支出", normal);
                 addCell(table, record.getCategoryName(), normal);
                 addCell(table, record.getAccountName(), normal);

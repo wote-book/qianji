@@ -11,11 +11,17 @@ import com.example.finance.record.dto.RecordRequest;
 import com.example.finance.record.entity.Record;
 import com.example.finance.record.mapper.RecordMapper;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 @Service
 @RequiredArgsConstructor
@@ -51,6 +57,14 @@ public class RecordService {
 
     private Record doCreate(Long userId, RecordRequest request, String source) {
         validateAccountAndCategory(userId, request);
+        if (!Boolean.TRUE.equals(request.force())) {
+            List<Map<String, Object>> same = recordMapper.findSameAmount(
+                    userId, request.type(), request.amount(), request.recordDate());
+            if (!same.isEmpty()) {
+                throw new BizException(HttpStatus.CONFLICT, 4091,
+                        "已在同一天记过一笔相同金额的记录，请确认后再提交");
+            }
+        }
         applyDelta(userId, request.accountId(), signed(request.type(), request.amount()));
         Record record = new Record();
         record.setUserId(userId);
@@ -59,10 +73,57 @@ public class RecordService {
         record.setAmount(request.amount());
         record.setType(request.type());
         record.setRecordDate(request.recordDate());
+        record.setRecordTime(resolveTime(request.recordTime()));
         record.setRemark(request.remark());
         record.setSource(source);
         recordMapper.insert(record);
         return record;
+    }
+
+    private LocalTime resolveTime(LocalTime time) {
+        return (time == null ? LocalTime.now() : time).withSecond(0).withNano(0);
+    }
+
+    /**
+     * 批量重复检测：按「同一天 + 同类型 + 同金额」判断，同时识别批内重复。
+     */
+    public List<Map<String, Object>> checkDuplicates(Long userId, List<RecordRequest> items) {
+        List<Map<String, Object>> hits = new ArrayList<>();
+        if (items == null) {
+            return hits;
+        }
+        for (int i = 0; i < items.size(); i++) {
+            RecordRequest item = items.get(i);
+            if (item == null || item.recordDate() == null || item.type() == null || item.amount() == null) {
+                continue;
+            }
+            boolean inBatch = false;
+            for (int j = 0; j < i; j++) {
+                RecordRequest prev = items.get(j);
+                if (prev == null || prev.amount() == null || prev.recordDate() == null) {
+                    continue;
+                }
+                if (Objects.equals(prev.type(), item.type())
+                        && prev.recordDate().equals(item.recordDate())
+                        && prev.amount().compareTo(item.amount()) == 0) {
+                    inBatch = true;
+                    break;
+                }
+            }
+            List<Map<String, Object>> duplicates = recordMapper.findSameAmount(
+                    userId, item.type(), item.amount(), item.recordDate());
+            if (!duplicates.isEmpty() || inBatch) {
+                Map<String, Object> hit = new LinkedHashMap<>();
+                hit.put("index", i);
+                hit.put("recordDate", item.recordDate());
+                hit.put("amount", item.amount());
+                hit.put("type", item.type());
+                hit.put("duplicates", duplicates);
+                hit.put("inBatch", inBatch);
+                hits.add(hit);
+            }
+        }
+        return hits;
     }
 
     /**
@@ -109,6 +170,7 @@ public class RecordService {
         old.setAmount(request.amount());
         old.setType(request.type());
         old.setRecordDate(request.recordDate());
+        old.setRecordTime(request.recordTime() != null ? resolveTime(request.recordTime()) : old.getRecordTime());
         old.setRemark(request.remark());
         recordMapper.update(old);
     }

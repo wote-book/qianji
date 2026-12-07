@@ -8,6 +8,8 @@ export const useUserStore = defineStore('user', () => {
 
   const isLogin = computed(() => !!user.value)
   const isAdmin = computed(() => user.value?.role === 'ADMIN')
+  const isGuardian = computed(() => user.value?.role === 'GUARDIAN')
+  const identity = computed(() => user.value?.identity || '')
   const nickname = computed(() => user.value?.nickname || user.value?.username || '')
 
   async function fetchMe() {
@@ -43,5 +45,5 @@ export const useUserStore = defineStore('user', () => {
     user.value = data
   }
 
-  return { user, loading, isLogin, isAdmin, nickname, fetchMe, login, register, logout, setUser }
+  return { user, loading, isLogin, isAdmin, isGuardian, identity, nickname, fetchMe, login, register, logout, setUser }
 })

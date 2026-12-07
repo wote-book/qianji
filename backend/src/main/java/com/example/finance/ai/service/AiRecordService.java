@@ -105,7 +105,7 @@ public class AiRecordService {
         for (AiCommitItem item : request.items()) {
             RecordRequest recordRequest = new RecordRequest(
                     item.accountId(), item.categoryId(), item.amount(), item.type(),
-                    item.recordDate(), item.remark());
+                    item.recordDate(), item.remark(), item.recordTime(), request.force());
             recordService.createWithSource(userId, recordRequest, "AI");
         }
         return request.items().size();

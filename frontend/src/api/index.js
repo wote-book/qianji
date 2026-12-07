@@ -11,8 +11,24 @@ export const authApi = {
 export const userApi = {
   profile: () => request.get('/user/profile'),
   updateProfile: (data) => request.put('/user/profile', data),
+  updateIdentity: (identity) => request.put('/user/identity', { identity }),
+  confirmCategory: () => request.put('/user/category-confirmed'),
   changePassword: (data) => request.put('/user/password', data),
-  updateSecurity: (data) => request.put('/user/security', data)
+  updateSecurity: (data) => request.put('/user/security', data),
+  guardians: () => request.get('/user/guardians'),
+  createInvite: () => request.post('/user/guardian-invite'),
+  approveGuardian: (id) => request.post(`/user/guardians/${id}/approve`),
+  rejectGuardian: (id) => request.post(`/user/guardians/${id}/reject`),
+  updateScope: (id, scope) => request.put(`/user/guardians/${id}/scope`, scope),
+  unbindGuardian: (id) => request.delete(`/user/guardians/${id}`),
+  privacyAccess: () => request.get('/user/privacy-access')
+}
+
+export const guardianApi = {
+  bind: (code) => request.post('/guardian/bind', { code }),
+  wards: () => request.get('/guardian/wards'),
+  insights: (id, month) => request.get(`/guardian/wards/${id}/insights`, { params: { month } }),
+  unbind: (id) => request.delete(`/guardian/bindings/${id}`)
 }
 
 export const adminApi = {
@@ -27,7 +43,10 @@ export const adminApi = {
   retention: () => request.get('/admin/usage/retention'),
   segments: () => request.get('/admin/usage/segments'),
   loginLogs: (params) => request.get('/admin/logs/login', { params }),
-  usageEvents: (params) => request.get('/admin/logs/events', { params })
+  usageEvents: (params) => request.get('/admin/logs/events', { params }),
+  guardianBindings: (params) => request.get('/admin/guardian-bindings', { params }),
+  unbindGuardian: (id, reason) => request.post(`/admin/guardian-bindings/${id}/unbind`, { reason }),
+  exportGuardianBindings: (params) => request.get('/admin/guardian-bindings/export', { params, responseType: 'blob' })
 }
 
 export const accountApi = {
@@ -51,6 +70,7 @@ export const categoryApi = {
 export const recordApi = {
   page: (params) => request.get('/records', { params }),
   create: (data) => request.post('/records', data),
+  duplicateCheck: (items) => request.post('/records/duplicate-check', items),
   update: (id, data) => request.put(`/records/${id}`, data),
   remove: (id) => request.delete(`/records/${id}`),
   importPreview: (formData) => request.post('/records/import/preview', formData, {
@@ -76,7 +96,8 @@ export const statsApi = {
   category: (month, type) => request.get('/stats/category', { params: { month, type } }),
   trend: (params) => request.get('/stats/trend', { params }),
   dashboard: (month) => request.get('/stats/dashboard', { params: { month } }),
-  dailyQuota: (month) => request.get('/stats/daily-quota', { params: { month } })
+  dailyQuota: (month) => request.get('/stats/daily-quota', { params: { month } }),
+  peer: (month) => request.get('/stats/peer', { params: { month } })
 }
 
 export const goalApi = {

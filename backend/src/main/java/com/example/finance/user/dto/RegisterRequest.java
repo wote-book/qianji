@@ -20,6 +20,12 @@ public record RegisterRequest(
         String securityQuestion,
 
         @Size(max = 100, message = "安全问题答案最多 100 个字符")
-        String securityAnswer
+        String securityAnswer,
+
+        @Pattern(regexp = "^(USER|GUARDIAN)?$", message = "账号类型不合法")
+        String role,
+
+        @Pattern(regexp = "^(MIDDLE_SCHOOL|COLLEGE|EMPLOYEE|BOSS|OTHER)?$", message = "身份类型不合法")
+        String identity
 ) {
 }

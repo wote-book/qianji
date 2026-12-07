@@ -50,6 +50,11 @@
               </div>
             </template>
           </el-table-column>
+          <el-table-column label="时间" width="72">
+            <template #default="{ row }">
+              <span class="time-cell">{{ row.recordTime || '—' }}</span>
+            </template>
+          </el-table-column>
           <el-table-column label="类型" width="82">
             <template #default="{ row }">
               <el-tag :type="row.type === 'INCOME' ? 'success' : 'danger'" effect="light" class="tag-soft" size="small">
@@ -107,7 +112,10 @@
           <el-input-number v-model="form.amount" :min="0.01" :precision="2" :step="10" controls-position="right" style="width: 100%" />
         </el-form-item>
         <el-form-item label="日期" prop="recordDate">
-          <el-date-picker v-model="form.recordDate" type="date" value-format="YYYY-MM-DD" style="width: 100%" />
+          <div class="datetime-row">
+            <el-date-picker v-model="form.recordDate" type="date" value-format="YYYY-MM-DD" placeholder="选择日期" />
+            <el-time-picker v-model="form.recordTime" format="HH:mm" value-format="HH:mm" placeholder="时间" />
+          </div>
         </el-form-item>
         <el-form-item label="账户" prop="accountId">
           <el-select v-model="form.accountId" placeholder="请选择账户" style="width: 100%">
@@ -137,7 +145,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Upload } from '@element-plus/icons-vue'
 import { accountApi, categoryApi, recordApi } from '@/api'
-import { money, sourceLabel, today, typeLabel } from '@/utils/format'
+import { money, nowTime, sourceLabel, today, typeLabel } from '@/utils/format'
 
 const route = useRoute()
 const router = useRouter()
@@ -166,6 +174,7 @@ const form = reactive({
   type: 'EXPENSE',
   amount: 0,
   recordDate: today(),
+  recordTime: nowTime(),
   accountId: null,
   categoryId: null,
   remark: ''
@@ -263,6 +272,7 @@ function openCreate() {
     type: 'EXPENSE',
     amount: 0,
     recordDate: today(),
+    recordTime: nowTime(),
     accountId: accounts.value[0]?.id || null,
     categoryId: null,
     remark: ''
@@ -276,6 +286,7 @@ function openEdit(row) {
     type: row.type,
     amount: Number(row.amount),
     recordDate: row.recordDate,
+    recordTime: row.recordTime || nowTime(),
     accountId: row.accountId,
     categoryId: row.categoryId,
     remark: row.remark || ''
@@ -293,6 +304,19 @@ async function save() {
       await recordApi.update(editing.value.id, payload)
       ElMessage.success('流水已更新')
     } else {
+      const hits = await recordApi.duplicateCheck([payload])
+      if (hits && hits.length) {
+        try {
+          await ElMessageBox.confirm(
+            '上一次已经记过一笔金额相同的账单了，这次确定还要记吗？',
+            '重复账单提醒',
+            { confirmButtonText: '仍然记账', cancelButtonText: '取消', type: 'warning' }
+          )
+          payload.force = true
+        } catch (e) {
+          return
+        }
+      }
       await recordApi.create(payload)
       ElMessage.success('已记录一笔')
     }
@@ -341,6 +365,25 @@ onBeforeUnmount(() => window.removeEventListener('finance:records-changed', load
   align-items: center;
   justify-content: space-between;
   margin-top: 16px;
+}
+
+.time-cell {
+  color: #667085;
+  font-variant-numeric: tabular-nums;
+}
+
+.datetime-row {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+}
+
+.datetime-row .el-date-editor {
+  flex: 1;
+}
+
+.datetime-row .el-date-editor:last-child {
+  flex: 0 0 130px;
 }
 
 .day-cell {

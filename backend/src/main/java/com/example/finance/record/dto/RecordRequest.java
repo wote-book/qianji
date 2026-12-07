@@ -1,5 +1,6 @@
 package com.example.finance.record.dto;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -7,6 +8,7 @@ import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalTime;
 
 public record RecordRequest(
         @NotNull(message = "请选择账户") Long accountId,
@@ -18,6 +20,8 @@ public record RecordRequest(
         @Pattern(regexp = "INCOME|EXPENSE", message = "类型只能是 INCOME 或 EXPENSE")
         String type,
         @NotNull(message = "日期不能为空") LocalDate recordDate,
-        @Size(max = 200, message = "备注最多 200 个字符") String remark
+        @Size(max = 200, message = "备注最多 200 个字符") String remark,
+        @JsonFormat(pattern = "HH:mm") LocalTime recordTime,
+        Boolean force
 ) {
 }

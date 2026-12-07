@@ -35,6 +35,7 @@ import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import java.util.TreeSet;
@@ -59,11 +60,17 @@ public class DataInitializer implements ApplicationRunner {
     private final GoalService goalService;
     private final LoginLogMapper loginLogMapper;
     private final UsageEventMapper usageEventMapper;
+    private final com.example.finance.guardian.mapper.GuardianMapper guardianMapper;
 
     private static final String[][] MOCK_USERS = {
-            {"chenxi", "陈曦"}, {"linyu", "林雨"}, {"wangzhe", "王哲"}, {"zhaomin", "赵敏"},
-            {"sunhao", "孙浩"}, {"liqian", "李倩"}, {"zhouyang", "周洋"}, {"wuqi", "吴琪"},
-            {"xiaotong", "晓彤"}, {"hejun", "何俊"}
+            {"chenxi", "陈曦", "EMPLOYEE"}, {"linyu", "林雨", "COLLEGE"}, {"wangzhe", "王哲", "BOSS"},
+            {"zhaomin", "赵敏", "EMPLOYEE"}, {"sunhao", "孙浩", "COLLEGE"}, {"liqian", "李倩", "EMPLOYEE"},
+            {"zhouyang", "周洋", "BOSS"}, {"wuqi", "吴琪", "MIDDLE_SCHOOL"}, {"xiaotong", "晓彤", "COLLEGE"},
+            {"hejun", "何俊", "EMPLOYEE"}, {"luoyi", "罗一", "COLLEGE"}, {"cenjun", "岑君", "EMPLOYEE"},
+            {"baixu", "白旭", "BOSS"}, {"tangning", "唐宁", "EMPLOYEE"}, {"youran", "悠然", "MIDDLE_SCHOOL"},
+            {"shenyi", "沈逸", "COLLEGE"}, {"hanmei", "韩梅", "EMPLOYEE"}, {"guoqiang", "国强", "BOSS"},
+            {"fangfang", "方芳", "EMPLOYEE"}, {"duyu", "杜宇", "MIDDLE_SCHOOL"}, {"moqi", "莫琪", "COLLEGE"},
+            {"chenglin", "程林", "EMPLOYEE"}, {"xiaxu", "夏许", "OTHER"}, {"yiran", "亦然", "BOSS"}
     };
     private static final int[] MOCK_REG_OFFSETS = {58, 52, 45, 38, 30, 24, 18, 40, 5, 3};
     private static final int[] MOCK_STATUS = {1, 1, 1, 1, 1, 1, 0, 0, 1, 1};
@@ -111,7 +118,15 @@ public class DataInitializer implements ApplicationRunner {
             }
             if (userMapper.selectByUsername(MOCK_USERS[0][0]) == null) {
                 seedMockUsers();
+            } else {
+                backfillMockUsers();
             }
+            User demoUser = userMapper.selectByUsername("demo");
+            if (demoUser != null && demoUser.getIdentity() == null) {
+                userMapper.updateIdentity(demoUser.getId(), "EMPLOYEE");
+            }
+            seedGuardians();
+            ensureDemoCurrentMonth();
         } catch (Exception e) {
             log.warn("种子数据初始化失败：{}", e.getMessage(), e);
         }
@@ -208,7 +223,7 @@ public class DataInitializer implements ApplicationRunner {
             return;
         }
         recordService.create(userId, new RecordRequest(account.getId(), categoryId,
-                BigDecimal.valueOf(amount), type, date, remark));
+                BigDecimal.valueOf(amount), type, date, remark, null, true));
     }
 
     private Long categoryId(Long userId, String type, String name) {
@@ -234,19 +249,25 @@ public class DataInitializer implements ApplicationRunner {
             User user = new User();
             user.setUsername(MOCK_USERS[i][0]);
             user.setNickname(MOCK_USERS[i][1]);
+            user.setIdentity(MOCK_USERS[i][2]);
             user.setPassword(encoded);
             user.setRole("USER");
-            user.setStatus(MOCK_STATUS[i]);
+            user.setStatus(i < MOCK_STATUS.length ? MOCK_STATUS[i] : 1);
             userMapper.insert(user);
-            LocalDate regDate = today.minusDays(MOCK_REG_OFFSETS[i]);
+            int regOffset = i < MOCK_REG_OFFSETS.length ? MOCK_REG_OFFSETS[i] : 70 - Math.min(i - 10, 14) * 3;
+            LocalDate regDate = today.minusDays(regOffset);
             userMapper.updateCreateTime(user.getId(),
                     regDate.atTime(8 + random.nextInt(10), random.nextInt(60)));
             created.add(user);
         }
 
         for (int i = 0; i < created.size(); i++) {
-            seedMockActivity(created.get(i), today.minusDays(MOCK_REG_OFFSETS[i]),
-                    MOCK_ACTIVE_OFFSETS[i], MOCK_RETENTION[i], random);
+            int[] offsets = i < MOCK_ACTIVE_OFFSETS.length ? MOCK_ACTIVE_OFFSETS[i]
+                    : new int[]{0, 2, 5, 9, 14, 20, 27};
+            boolean retention = i < MOCK_RETENTION.length ? MOCK_RETENTION[i] : i % 2 == 0;
+            int regOffset = i < MOCK_REG_OFFSETS.length ? MOCK_REG_OFFSETS[i] : 70 - Math.min(i - 10, 14) * 3;
+            seedMockActivity(created.get(i), today.minusDays(regOffset), offsets, retention, random);
+            ensureMockFinance(created.get(i));
         }
         log.info("已初始化 {} 个模拟用户与近 60 天行为数据", created.size());
     }
@@ -316,6 +337,179 @@ public class DataInitializer implements ApplicationRunner {
             }
         }
         userMapper.updateLastLogin(user.getId(), lastLogin, ip);
+    }
+
+    private void backfillMockUsers() {
+        int index = 0;
+        LocalDate today = LocalDate.now();
+        Random random = new Random(20261201L);
+        for (String[] mock : MOCK_USERS) {
+            index++;
+            User user = userMapper.selectByUsername(mock[0]);
+            if (user == null) {
+                user = new User();
+                user.setUsername(mock[0]);
+                user.setNickname(mock[1]);
+                user.setIdentity(mock[2]);
+                user.setPassword(passwordEncoder.encode("123456"));
+                user.setRole("USER");
+                user.setStatus(1);
+                userMapper.insert(user);
+                LocalDate regDate = today.minusDays(70 - Math.min(index, 14) * 3);
+                userMapper.updateCreateTime(user.getId(), regDate.atTime(9, 12));
+                seedMockActivity(user, regDate, new int[]{0, 2, 5, 9, 14, 20, 27}, index % 2 == 0, random);
+            }
+            if (user.getIdentity() == null) {
+                userMapper.updateIdentity(user.getId(), mock[2]);
+            }
+            ensureMockFinance(user);
+        }
+    }
+
+    /**
+     * 给模拟用户补齐 4 个月账目，让"同身份对比"有真实分布可算。
+     * 仅在用户没有任何流水时执行，重复启动不会重复写入。
+     */
+    private void ensureMockFinance(User user) {
+        if (!"USER".equals(user.getRole()) || recordMapper.countByUser(user.getId()) > 0) {
+            return;
+        }
+        try {
+            categoryService.ensurePresets(user.getId());
+            if (categoryMapper.selectByUserTypeName(user.getId(), "INCOME", "工资") == null) {
+                log.warn("模拟用户 {} 缺少收入分类，跳过账目初始化", user.getUsername());
+                return;
+            }
+            Account wallet = accountService.list(user.getId()).stream()
+                    .filter((item) -> "日常钱包".equals(item.getAccName()))
+                    .findFirst()
+                    .orElseGet(() -> accountService.create(user.getId(),
+                            new AccountRequest("日常钱包", "CASH", BigDecimal.ZERO, Boolean.FALSE)));
+
+            String identity = user.getIdentity() == null ? "OTHER" : user.getIdentity();
+            Random rnd = new Random(user.getId() * 7919L + 17);
+            int incomeBase = switch (identity) {
+                case "MIDDLE_SCHOOL" -> 800;
+                case "COLLEGE" -> 2200;
+                case "EMPLOYEE" -> 9000;
+                case "BOSS" -> 22000;
+                default -> 6000;
+            };
+            int monthlyIncome = incomeBase + (int) (user.getId() * 431 % 1600);
+            double expenseRate = 0.55 + (user.getId() % 6) * 0.05;
+            YearMonth current = YearMonth.now();
+
+            for (int offset = 3; offset >= 0; offset--) {
+                YearMonth month = current.minusMonths(offset);
+                int lastDay = offset == 0
+                        ? Math.min(month.lengthOfMonth(), LocalDate.now().getDayOfMonth())
+                        : month.lengthOfMonth();
+
+                add(user.getId(), wallet, "工资", "INCOME", monthlyIncome, day(month, 1), "月度收入");
+                int housing = "EMPLOYEE".equals(identity) || "BOSS".equals(identity)
+                        ? (int) (monthlyIncome * 0.30) : 0;
+                if (housing > 0) {
+                    add(user.getId(), wallet, "居住", "EXPENSE", housing, day(month, 3), "房租");
+                }
+                int other = Math.max(100, (int) (monthlyIncome * expenseRate) - housing);
+                addMock(wallet, user.getId(), "餐饮", other * 38 / 100, 8, month, lastDay, rnd);
+                addMock(wallet, user.getId(), "交通", other * 15 / 100, 4, month, lastDay, rnd);
+                addMock(wallet, user.getId(), "购物", other * 22 / 100, 2, month, lastDay, rnd);
+                addMock(wallet, user.getId(), "娱乐", other * 12 / 100, 1, month, lastDay, rnd);
+                addMock(wallet, user.getId(), "医疗", other * 13 / 100, 1, month, lastDay, rnd);
+            }
+        } catch (Exception e) {
+            log.warn("模拟用户 {} 账目初始化失败：{}", user.getUsername(), e.getMessage());
+        }
+    }
+
+    private void addMock(Account account, Long userId, String category, int total, int parts,
+                         YearMonth month, int lastDay, Random rnd) {
+        if (total <= 0 || parts <= 0) {
+            return;
+        }
+        int part = Math.max(1, total / parts);
+        for (int i = 0; i < parts; i++) {
+            int d = 1 + rnd.nextInt(Math.max(lastDay, 1));
+            add(userId, account, category, "EXPENSE", part, day(month, d), "日常支出");
+        }
+    }
+
+    private void seedGuardians() {
+        User demo = userMapper.selectByUsername("demo");
+        User chenxi = userMapper.selectByUsername("chenxi");
+        User linyu = userMapper.selectByUsername("linyu");
+        if (demo == null || chenxi == null || linyu == null) {
+            return;
+        }
+        User guardian1 = ensureGuardian("jianhuren1", "监护人·张");
+        User guardian2 = ensureGuardian("jianhuren2", "监护人·李");
+        bind(guardian1, demo, true);
+        bind(guardian1, chenxi, true);
+        bind(guardian2, linyu, false);
+    }
+
+    private User ensureGuardian(String username, String nickname) {
+        User existing = userMapper.selectByUsername(username);
+        if (existing != null) {
+            return existing;
+        }
+        User user = new User();
+        user.setUsername(username);
+        user.setNickname(nickname);
+        user.setPassword(passwordEncoder.encode("123456"));
+        user.setRole("GUARDIAN");
+        user.setStatus(1);
+        userMapper.insert(user);
+        return user;
+    }
+
+    private void bind(User guardian, User ward, boolean active) {
+        if (guardianMapper.selectPair(guardian.getId(), ward.getId()) != null) {
+            return;
+        }
+        com.example.finance.guardian.entity.GuardianBinding binding =
+                new com.example.finance.guardian.entity.GuardianBinding();
+        binding.setGuardianUserId(guardian.getId());
+        binding.setWardUserId(ward.getId());
+        binding.setStatus("PENDING");
+        binding.setScopeJson(com.example.finance.guardian.service.GuardianService.SCOPE_DEFAULT);
+        guardianMapper.insertBinding(binding);
+        if (active) {
+            guardianMapper.activate(binding.getId(), LocalDateTime.now());
+        }
+    }
+
+    /**
+     * 给演示账号补一笔当月数据，避免月初打开简报时本月全部为 0。
+     * 当月已有任意流水时跳过，不会污染真实使用数据。
+     */
+    private void ensureDemoCurrentMonth() {
+        User demo = userMapper.selectByUsername("demo");
+        if (demo == null) {
+            return;
+        }
+        YearMonth month = YearMonth.now();
+        Map<String, Object> raw = recordMapper.sumByRange(demo.getId(), month.atDay(1), month.atEndOfMonth());
+        BigDecimal income = BudgetService.toDecimal(raw.get("income"));
+        BigDecimal expense = BudgetService.toDecimal(raw.get("expense"));
+        if (income.add(expense).compareTo(BigDecimal.ZERO) > 0) {
+            return;
+        }
+        Account wallet = accountService.list(demo.getId()).stream().findFirst().orElse(null);
+        if (wallet == null) {
+            return;
+        }
+        int lastDay = Math.min(month.lengthOfMonth(), LocalDate.now().getDayOfMonth());
+        int[] days = {1, Math.max(1, lastDay - 1), lastDay};
+        add(demo.getId(), wallet, "工资", "INCOME", 12000, month.atDay(1), "12 月工资");
+        add(demo.getId(), wallet, "餐饮", "EXPENSE", 128, month.atDay(days[0]), "工作日午餐");
+        add(demo.getId(), wallet, "餐饮", "EXPENSE", 76, month.atDay(days[1]), "晚饭");
+        add(demo.getId(), wallet, "餐饮", "EXPENSE", 42, month.atDay(days[2]), "早餐");
+        add(demo.getId(), wallet, "交通", "EXPENSE", 36, month.atDay(days[0]), "地铁");
+        add(demo.getId(), wallet, "交通", "EXPENSE", 28, month.atDay(days[1]), "公交");
+        add(demo.getId(), wallet, "购物", "EXPENSE", 399, month.atDay(days[1]), "日常用品");
+        add(demo.getId(), wallet, "娱乐", "EXPENSE", 128, month.atDay(days[2]), "电影");
     }
 
     private LocalDateTime randomTime(LocalDate date, Random random) {

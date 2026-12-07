@@ -12,8 +12,19 @@ const routes = [
     children: [
       { path: 'overview', name: 'admin-overview', component: () => import('@/views/admin/AdminOverview.vue'), meta: { title: '运营总览' } },
       { path: 'users', name: 'admin-users', component: () => import('@/views/admin/AdminUsers.vue'), meta: { title: '用户管理' } },
+      { path: 'guardians', name: 'admin-guardians', component: () => import('@/views/admin/AdminGuardians.vue'), meta: { title: '监护关系' } },
       { path: 'usage', name: 'admin-usage', component: () => import('@/views/admin/AdminUsage.vue'), meta: { title: '使用分析' } },
       { path: 'logs', name: 'admin-logs', component: () => import('@/views/admin/AdminLogs.vue'), meta: { title: '系统日志' } }
+    ]
+  },
+  {
+    path: '/guardian',
+    component: () => import('@/layout/GuardianLayout.vue'),
+    redirect: '/guardian/wards',
+    meta: { guardian: true },
+    children: [
+      { path: 'wards', name: 'guardian-wards', component: () => import('@/views/guardian/GuardianWards.vue'), meta: { title: '我的被监护人' } },
+      { path: 'wards/:id', name: 'guardian-ward-detail', component: () => import('@/views/guardian/GuardianWardDetail.vue'), meta: { title: '消费洞察', hidden: true } }
     ]
   },
   {
@@ -57,10 +68,14 @@ router.beforeEach(async (to) => {
     }
   }
   const adminArea = to.path.startsWith('/admin')
+  const guardianArea = to.path.startsWith('/guardian')
   if (store.isAdmin) {
     return adminArea ? true : '/admin/overview'
   }
-  if (adminArea || to.meta.admin) {
+  if (store.isGuardian) {
+    return guardianArea ? true : '/guardian/wards'
+  }
+  if (adminArea || guardianArea || to.meta.admin || to.meta.guardian) {
     return '/dashboard'
   }
   return true
@@ -69,6 +84,10 @@ router.beforeEach(async (to) => {
 router.afterEach((to) => {
   if (to.path.startsWith('/admin')) {
     document.title = to.meta.title ? `${to.meta.title} · 钱迹管理台` : '钱迹 · 管理控制台'
+    return
+  }
+  if (to.path.startsWith('/guardian')) {
+    document.title = to.meta.title ? `${to.meta.title} · 钱迹监护人` : '钱迹 · 监护人'
     return
   }
   document.title = to.meta.title ? `${to.meta.title} · 钱迹` : '钱迹 · 个人理财管理系统'

@@ -74,6 +74,7 @@
       </el-header>
 
       <el-main class="main">
+        <GuideTip />
         <router-view v-slot="{ Component }">
           <transition name="fade" mode="out-in">
             <component :is="Component" />
@@ -92,6 +93,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
 import { MagicStick, Plus } from '@element-plus/icons-vue'
 import QuickRecord from '@/components/QuickRecord.vue'
+import GuideTip from '@/components/GuideTip.vue'
 import { useUserStore } from '@/stores/user'
 
 const route = useRoute()

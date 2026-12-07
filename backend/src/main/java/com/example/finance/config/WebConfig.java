@@ -2,6 +2,7 @@ package com.example.finance.config;
 
 import com.example.finance.interceptor.AdminInterceptor;
 import com.example.finance.interceptor.AuthInterceptor;
+import com.example.finance.interceptor.GuardianInterceptor;
 import com.example.finance.interceptor.UsageEventInterceptor;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
@@ -36,6 +37,9 @@ public class WebConfig implements WebMvcConfigurer {
 
         registry.addInterceptor(new AdminInterceptor())
                 .addPathPatterns("/api/admin/**");
+
+        registry.addInterceptor(new GuardianInterceptor())
+                .addPathPatterns("/api/guardian/**");
 
         registry.addInterceptor(usageEventInterceptor)
                 .addPathPatterns("/api/**")
